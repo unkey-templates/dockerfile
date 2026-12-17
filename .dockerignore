@@ -1,0 +1,15 @@
+.git
+.github
+**/*.md
+LICENSE
+docs
+AGENTS.md
+scripts
+coverage.out
+**/*_test.go
+.env
+.env.*
+bin
+dist
+Dockerfile
+.dockerignore

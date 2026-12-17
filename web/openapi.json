@@ -1,0 +1,424 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Pixelbox",
+    "version": "1.0.0",
+    "summary": "Inspect images, convert them, and draw QR codes.",
+    "description": "Pixelbox is a Go service for image inspection, resize and format conversion, and QR codes. WebP encode and decode use the libwebp tools cwebp and dwebp. PNG, JPEG, and GIF use the Go standard library. Uploads are limited to 10 MB. Images may be at most 8192 pixels on a side and 20000000 pixels total.",
+    "license": {
+      "name": "MIT",
+      "url": "https://github.com/unkey-templates/dockerfile/blob/main/LICENSE"
+    }
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "tags": [
+    {"name": "Meta", "description": "Playground, health, and the specification."},
+    {"name": "Images", "description": "Inspect and convert uploaded images."},
+    {"name": "QR", "description": "Draw a QR code."}
+  ],
+  "paths": {
+    "/": {
+      "get": {
+        "operationId": "getPlayground",
+        "tags": ["Meta"],
+        "summary": "Web playground",
+        "responses": {
+          "200": {
+            "description": "HTML playground.",
+            "content": {
+              "text/html": {
+                "schema": {"type": "string"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/healthz": {
+      "get": {
+        "operationId": "getHealth",
+        "tags": ["Meta"],
+        "summary": "Health check",
+        "description": "Returns 200 when cwebp and dwebp are both on PATH. Returns 503 when either tool is missing. The process is up in both cases.",
+        "responses": {
+          "200": {
+            "description": "Service and WebP tools are available.",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Health"}
+              }
+            }
+          },
+          "503": {
+            "description": "WebP tools are missing.",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Health"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "operationId": "getOpenAPI",
+        "tags": ["Meta"],
+        "summary": "OpenAPI document",
+        "responses": {
+          "200": {
+            "description": "This document.",
+            "content": {
+              "application/json": {
+                "schema": {"type": "object"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/docs": {
+      "get": {
+        "operationId": "getDocs",
+        "tags": ["Meta"],
+        "summary": "API reference",
+        "responses": {
+          "200": {
+            "description": "Scalar reference for this OpenAPI document.",
+            "content": {
+              "text/html": {
+                "schema": {"type": "string"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sample.png": {
+      "get": {
+        "operationId": "getSample",
+        "tags": ["Meta"],
+        "summary": "Built-in sample image",
+        "responses": {
+          "200": {
+            "description": "A small PNG with five color bands.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "image/png"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/images/inspect": {
+      "post": {
+        "operationId": "inspectImage",
+        "tags": ["Images"],
+        "summary": "Inspect an image",
+        "description": "Accepts multipart form data with a file field, or a raw image body. Decodes PNG, JPEG, and GIF in process. Decodes WebP with dwebp. Returns geometry, a SHA-256 of the original bytes, and up to five dominant colors.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {"$ref": "#/components/schemas/InspectForm"}
+            },
+            "image/png": {
+              "schema": {"$ref": "#/components/schemas/ImageBytes"}
+            },
+            "image/jpeg": {
+              "schema": {"$ref": "#/components/schemas/ImageBytes"}
+            },
+            "image/webp": {
+              "schema": {"$ref": "#/components/schemas/ImageBytes"}
+            },
+            "image/gif": {
+              "schema": {"$ref": "#/components/schemas/ImageBytes"}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Image report.",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/InspectReport"}
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "413": {"$ref": "#/components/responses/TooLarge"},
+          "415": {"$ref": "#/components/responses/Unsupported"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        }
+      }
+    },
+    "/v1/images/convert": {
+      "post": {
+        "operationId": "convertImage",
+        "tags": ["Images"],
+        "summary": "Resize and convert an image",
+        "description": "Resizes with Catmull-Rom filtering. inside fits within the box and does not upscale. contain fits inside the box and pads to the exact size, upscaling when needed. cover fills the box and crops the center, upscaling when needed. WebP output is encoded with cwebp. JPEG is flattened onto white.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {"$ref": "#/components/schemas/ConvertForm"}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Converted image bytes.",
+            "headers": {
+              "X-Image-Width": {
+                "description": "Output width in pixels.",
+                "schema": {"type": "integer"}
+              },
+              "X-Image-Height": {
+                "description": "Output height in pixels.",
+                "schema": {"type": "integer"}
+              },
+              "X-Original-Bytes": {
+                "description": "Size of the uploaded file.",
+                "schema": {"type": "integer"}
+              },
+              "X-Output-Bytes": {
+                "description": "Size of the response body.",
+                "schema": {"type": "integer"}
+              },
+              "X-Processing-Ms": {
+                "description": "Handler time in milliseconds.",
+                "schema": {"type": "integer"}
+              }
+            },
+            "content": {
+              "image/png": {
+                "schema": {"$ref": "#/components/schemas/ImageBytes"}
+              },
+              "image/jpeg": {
+                "schema": {"$ref": "#/components/schemas/ImageBytes"}
+              },
+              "image/webp": {
+                "schema": {"$ref": "#/components/schemas/ImageBytes"}
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "413": {"$ref": "#/components/responses/TooLarge"},
+          "415": {"$ref": "#/components/responses/Unsupported"},
+          "500": {"$ref": "#/components/responses/Internal"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        }
+      }
+    },
+    "/v1/qr": {
+      "post": {
+        "operationId": "createQR",
+        "tags": ["QR"],
+        "summary": "Create a QR code",
+        "description": "Draws a crisp PNG or SVG QR code. Text is required, at most 2048 characters. Size defaults to 256 and must be from 128 to 1024. Colors are #RGB or #RRGGBB. Defaults are #111111 on #ffffff.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "#/components/schemas/QRRequest"},
+              "examples": {
+                "png": {
+                  "value": {
+                    "text": "https://unkey.com",
+                    "format": "png",
+                    "size": 256,
+                    "fg": "#111111",
+                    "bg": "#ffffff"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "QR image.",
+            "content": {
+              "image/png": {
+                "schema": {"$ref": "#/components/schemas/ImageBytes"}
+              },
+              "image/svg+xml": {
+                "schema": {"type": "string"}
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "413": {"$ref": "#/components/responses/TooLarge"},
+          "415": {"$ref": "#/components/responses/Unsupported"}
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ImageBytes": {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+      },
+      "InspectForm": {
+        "type": "object",
+        "required": ["file"],
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "description": "PNG, JPEG, GIF, or WebP file."
+          }
+        }
+      },
+      "ConvertForm": {
+        "type": "object",
+        "required": ["file"],
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "description": "PNG, JPEG, GIF, or WebP file."
+          },
+          "format": {
+            "type": "string",
+            "enum": ["png", "jpeg", "webp"],
+            "description": "Output format. Defaults to the source format, or PNG when the source is GIF."
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8192,
+            "description": "Target width. 0 or omitted keeps the original when fit is inside."
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8192,
+            "description": "Target height. 0 or omitted keeps the original when fit is inside."
+          },
+          "fit": {
+            "type": "string",
+            "enum": ["contain", "cover", "inside"],
+            "default": "inside"
+          },
+          "quality": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 80,
+            "description": "JPEG and WebP quality. Ignored for PNG."
+          }
+        }
+      },
+      "InspectReport": {
+        "type": "object",
+        "required": ["format", "width", "height", "aspectRatio", "bytes", "sha256", "palette"],
+        "properties": {
+          "format": {"type": "string", "enum": ["png", "jpeg", "gif", "webp"]},
+          "width": {"type": "integer", "minimum": 1},
+          "height": {"type": "integer", "minimum": 1},
+          "aspectRatio": {"type": "number", "description": "Width divided by height, rounded to 4 decimal places."},
+          "bytes": {"type": "integer", "minimum": 1},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "palette": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {"type": "string", "pattern": "^#[0-9a-f]{6}$"}
+          }
+        }
+      },
+      "QRRequest": {
+        "type": "object",
+        "required": ["text"],
+        "properties": {
+          "text": {"type": "string", "minLength": 1, "maxLength": 2048},
+          "format": {"type": "string", "enum": ["png", "svg"], "default": "png"},
+          "size": {"type": "integer", "minimum": 128, "maximum": 1024, "default": 256},
+          "fg": {"type": "string", "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$", "default": "#111111"},
+          "bg": {"type": "string", "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$", "default": "#ffffff"}
+        }
+      },
+      "Health": {
+        "type": "object",
+        "required": ["status", "service", "tools"],
+        "properties": {
+          "status": {"type": "string", "enum": ["ok", "degraded"]},
+          "service": {"type": "string", "const": "pixelbox"},
+          "tools": {
+            "type": "object",
+            "required": ["cwebp", "dwebp"],
+            "properties": {
+              "cwebp": {"type": "boolean"},
+              "dwebp": {"type": "boolean"}
+            }
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "description": "RFC 9457 problem detail.",
+        "required": ["type", "title", "status", "detail", "instance"],
+        "properties": {
+          "type": {"type": "string", "format": "uri", "examples": ["urn:pixelbox:problem:bad-request"]},
+          "title": {"type": "string"},
+          "status": {"type": "integer"},
+          "detail": {"type": "string"},
+          "instance": {"type": "string"},
+          "requestId": {"type": "string"}
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "The request is invalid.",
+        "content": {
+          "application/problem+json": {
+            "schema": {"$ref": "#/components/schemas/Problem"}
+          }
+        }
+      },
+      "TooLarge": {
+        "description": "The body is over 10 MB.",
+        "content": {
+          "application/problem+json": {
+            "schema": {"$ref": "#/components/schemas/Problem"}
+          }
+        }
+      },
+      "Unsupported": {
+        "description": "The content type is not accepted on this route.",
+        "content": {
+          "application/problem+json": {
+            "schema": {"$ref": "#/components/schemas/Problem"}
+          }
+        }
+      },
+      "Internal": {
+        "description": "The server failed while processing a valid request.",
+        "content": {
+          "application/problem+json": {
+            "schema": {"$ref": "#/components/schemas/Problem"}
+          }
+        }
+      },
+      "Unavailable": {
+        "description": "cwebp or dwebp is not installed.",
+        "content": {
+          "application/problem+json": {
+            "schema": {"$ref": "#/components/schemas/Problem"}
+          }
+        }
+      }
+    }
+  }
+}

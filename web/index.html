@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pixelbox</title>
+    <meta name="description" content="Inspect images, convert them to PNG, JPEG, or WebP, and draw QR codes." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("pixelbox-theme");
+          var theme = saved || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+          document.documentElement.setAttribute("data-theme", theme);
+        } catch (e) {}
+      })();
+    </script>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #efeae1;
+        --grid: rgba(28, 25, 21, 0.05);
+        --card: #fbf8f3;
+        --ink: #1c1915;
+        --muted: #5f584e;
+        --line: #ddd4c6;
+        --accent: #0c6b58;
+        --accent-ink: #f3fffb;
+        --warn: #9a3412;
+        --warn-bg: #fff1e8;
+        --shadow: 0 1px 0 rgba(28, 25, 21, 0.04), 0 16px 40px rgba(28, 25, 21, 0.06);
+        --mono: "IBM Plex Mono", "ui-monospace", "SFMono-Regular", Menlo, Consolas, monospace;
+        --sans: "Avenir Next", "Segoe UI", sans-serif;
+        --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+        --bg: #121311;
+        --grid: rgba(243, 241, 234, 0.04);
+        --card: #1c1e1a;
+        --ink: #f4f1ea;
+        --muted: #b7b1a4;
+        --line: #31342e;
+        --accent: #8fd9c4;
+        --accent-ink: #10241e;
+        --warn: #fdba74;
+        --warn-bg: #2a2118;
+        --shadow: none;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        min-height: 100vh;
+        color: var(--ink);
+        font-family: var(--sans);
+        font-size: 16px;
+        line-height: 1.5;
+        background-color: var(--bg);
+        background-image:
+          linear-gradient(to right, var(--grid) 1px, transparent 1px),
+          linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+        background-size: 28px 28px;
+      }
+      a { color: var(--accent); }
+      .skip {
+        position: absolute;
+        left: 12px;
+        top: -40px;
+        background: var(--accent);
+        color: var(--accent-ink);
+        padding: 8px 12px;
+        z-index: 5;
+      }
+      .skip:focus { top: 12px; }
+      header, main, footer { width: min(1120px, calc(100% - 32px)); margin: 0 auto; }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 28px 0 8px;
+      }
+      .brand { display: flex; align-items: center; gap: 12px; }
+      .mark {
+        width: 36px;
+        height: 36px;
+        background: #fbf8f3;
+        border-radius: 8px;
+        padding: 5px;
+        display: block;
+      }
+      h1 {
+        font-family: var(--serif);
+        font-size: 32px;
+        font-weight: 600;
+        letter-spacing: -0.03em;
+        margin: 0;
+        line-height: 1;
+      }
+      .brand p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+      nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+      nav a, button, .file-btn {
+        appearance: none;
+        border: 1px solid var(--line);
+        background: var(--card);
+        color: var(--ink);
+        border-radius: 999px;
+        padding: 8px 14px;
+        font: inherit;
+        font-size: 14px;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      button.primary, .file-btn.primary {
+        background: var(--accent);
+        color: var(--accent-ink);
+        border-color: transparent;
+        font-weight: 600;
+      }
+      button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .lede {
+        margin: 8px 0 22px;
+        max-width: 62ch;
+        color: var(--muted);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1.05fr 0.95fr;
+        gap: 16px;
+        align-items: start;
+      }
+      .stack { display: grid; gap: 16px; }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        box-shadow: var(--shadow);
+        padding: 18px;
+      }
+      .card h2 {
+        font-family: var(--serif);
+        font-size: 26px;
+        margin: 0 0 4px;
+        letter-spacing: -0.02em;
+      }
+      .card .hint { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
+      .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .fields {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        margin: 12px 0;
+      }
+      label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+      input, select, textarea {
+        width: 100%;
+        font: inherit;
+        font-size: 16px;
+        color: var(--ink);
+        background: transparent;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 8px 10px;
+      }
+      textarea { min-height: 88px; resize: vertical; }
+      input[type="color"] { padding: 4px; height: 42px; }
+      .preview {
+        margin-top: 14px;
+        border: 1px dashed var(--line);
+        border-radius: 12px;
+        min-height: 120px;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        background: color-mix(in srgb, var(--bg) 65%, transparent);
+      }
+      .preview img, .preview svg { max-width: 100%; max-height: 320px; display: block; }
+      .preview p { color: var(--muted); margin: 16px; text-align: center; }
+      dl {
+        display: grid;
+        grid-template-columns: 108px 1fr;
+        gap: 6px 10px;
+        margin: 14px 0 0;
+        font-size: 14px;
+      }
+      dt { color: var(--muted); }
+      dd { margin: 0; overflow-wrap: anywhere; }
+      .hash { font-family: var(--mono); font-size: 12px; }
+      .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+      .swatch {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-family: var(--mono);
+        font-size: 12px;
+      }
+      .swatch i {
+        width: 16px;
+        height: 16px;
+        border-radius: 4px;
+        border: 1px solid var(--line);
+        display: block;
+      }
+      .error {
+        margin-top: 12px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: var(--warn-bg);
+        color: var(--warn);
+        font-size: 14px;
+      }
+      .stats { color: var(--muted); font-size: 13px; margin-top: 8px; }
+      footer {
+        padding: 22px 0 36px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      @media (max-width: 860px) {
+        .grid { grid-template-columns: 1fr; }
+        header { align-items: flex-start; flex-direction: column; }
+        .fields { grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip" href="#inspect">Skip to inspect</a>
+    <header>
+      <div class="brand">
+        <svg class="mark" viewBox="0 0 16 16" aria-hidden="true">
+          <rect width="7" height="7" fill="#0c6b58"/>
+          <rect x="9" width="7" height="7" fill="#d86b1f"/>
+          <rect y="9" width="7" height="7" fill="#1e468c"/>
+          <rect x="9" y="9" width="7" height="7" fill="#1c1915"/>
+        </svg>
+        <div>
+          <h1>Pixelbox</h1>
+          <p>Image and QR playground</p>
+        </div>
+      </div>
+      <nav>
+        <a href="/docs">API docs</a>
+        <a href="/openapi.json">OpenAPI</a>
+        <button type="button" id="theme" aria-pressed="false">Theme</button>
+      </nav>
+    </header>
+    <main>
+      <p class="lede">Inspect a picture, resize it to PNG, JPEG, or WebP, or draw a QR code. WebP is encoded with <code>cwebp</code> from libwebp, which is why this service ships a native tool next to a static Go binary. The same routes are documented at <a href="/docs">/docs</a>.</p>
+      <div class="grid">
+        <section class="card" id="inspect">
+          <h2>Inspect</h2>
+          <p class="hint">Upload an image or use the built-in sample. Pixelbox reports size, format, SHA-256, and a five-color palette.</p>
+          <div class="row">
+            <label class="file-btn primary">
+              Choose image
+              <input id="inspect-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
+            </label>
+            <button type="button" id="inspect-sample">Use sample</button>
+          </div>
+          <div class="preview" id="inspect-preview"><p>No image yet.</p></div>
+          <dl id="inspect-meta" hidden>
+            <dt>Format</dt><dd id="meta-format"></dd>
+            <dt>Dimensions</dt><dd id="meta-size"></dd>
+            <dt>Aspect</dt><dd id="meta-aspect"></dd>
+            <dt>Bytes</dt><dd id="meta-bytes"></dd>
+            <dt>SHA-256</dt><dd id="meta-sha" class="hash"></dd>
+            <dt>Palette</dt><dd id="meta-palette" class="swatches"></dd>
+          </dl>
+          <div class="error" id="inspect-error" hidden></div>
+        </section>
+        <div class="stack">
+          <section class="card" id="convert">
+            <h2>Convert</h2>
+            <p class="hint">Resize with contain, cover, or inside. WebP and JPEG honor quality. PNG stays lossless.</p>
+            <div class="row">
+              <label class="file-btn">
+                Choose image
+                <input id="convert-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
+              </label>
+              <button type="button" id="convert-sample">Use sample</button>
+              <button type="button" class="primary" id="convert-go">Convert</button>
+              <button type="button" id="convert-download" hidden>Download</button>
+            </div>
+            <div class="fields">
+              <label>Format
+                <select id="format">
+                  <option value="webp" selected>WebP</option>
+                  <option value="png">PNG</option>
+                  <option value="jpeg">JPEG</option>
+                </select>
+              </label>
+              <label>Fit
+                <select id="fit">
+                  <option value="inside" selected>inside</option>
+                  <option value="contain">contain</option>
+                  <option value="cover">cover</option>
+                </select>
+              </label>
+              <label>Width
+                <input id="width" type="number" min="0" max="8192" placeholder="original" />
+              </label>
+              <label>Height
+                <input id="height" type="number" min="0" max="8192" placeholder="original" />
+              </label>
+              <label>Quality <span id="quality-label">80</span>
+                <input id="quality" type="range" min="1" max="100" value="80" />
+              </label>
+            </div>
+            <div class="preview" id="convert-preview"><p>Converted image shows up here.</p></div>
+            <p class="stats" id="convert-stats" hidden></p>
+            <div class="error" id="convert-error" hidden></div>
+          </section>
+          <section class="card" id="qr">
+            <h2>QR code</h2>
+            <p class="hint">PNG or SVG, drawn in this process. Nothing is stored.</p>
+            <label>Text
+              <textarea id="qr-text" maxlength="2048">https://unkey.com</textarea>
+            </label>
+            <div class="fields">
+              <label>Format
+                <select id="qr-format">
+                  <option value="png">PNG</option>
+                  <option value="svg">SVG</option>
+                </select>
+              </label>
+              <label>Size <span id="size-label">256</span>
+                <input id="qr-size" type="range" min="128" max="1024" value="256" />
+              </label>
+              <label>Foreground
+                <input id="qr-fg" type="color" value="#111111" />
+              </label>
+              <label>Background
+                <input id="qr-bg" type="color" value="#ffffff" />
+              </label>
+            </div>
+            <div class="row">
+              <button type="button" id="qr-download" hidden>Download</button>
+            </div>
+            <div class="preview" id="qr-preview"><p>QR preview.</p></div>
+            <div class="error" id="qr-error" hidden></div>
+          </section>
+        </div>
+      </div>
+    </main>
+    <footer>Region __REGION____DEPLOYMENT__. Routes under /v1/ can sit behind Unkey Gateway key auth and rate limits with no extra code in this app.</footer>
+    <script>
+      (function () {
+        const root = document.documentElement;
+        const themeBtn = document.querySelector("#theme");
+        function applyTheme(theme) {
+          root.setAttribute("data-theme", theme);
+          try { localStorage.setItem("pixelbox-theme", theme); } catch (e) {}
+          const dark = theme === "dark";
+          themeBtn.textContent = dark ? "Light" : "Dark";
+          themeBtn.setAttribute("aria-pressed", dark ? "true" : "false");
+        }
+        themeBtn.addEventListener("click", function () {
+          applyTheme(root.getAttribute("data-theme") === "dark" ? "light" : "dark");
+        });
+        applyTheme(root.getAttribute("data-theme") || "light");
+
+        const quality = document.querySelector("#quality");
+        const qualityLabel = document.querySelector("#quality-label");
+        quality.addEventListener("input", function () { qualityLabel.textContent = quality.value; });
+        const size = document.querySelector("#qr-size");
+        const sizeLabel = document.querySelector("#size-label");
+        size.addEventListener("input", function () { sizeLabel.textContent = size.value; });
+
+        function showError(id, message) {
+          const el = document.querySelector(id);
+          el.hidden = !message;
+          el.textContent = message || "";
+        }
+        async function errorText(res) {
+          const text = await res.text();
+          try {
+            const body = JSON.parse(text);
+            return body.detail || body.title || text;
+          } catch (e) {
+            return text || res.statusText;
+          }
+        }
+        function setPreview(id, url, alt) {
+          const box = document.querySelector(id);
+          box.replaceChildren();
+          if (!url) {
+            const p = document.createElement("p");
+            p.textContent = alt;
+            box.appendChild(p);
+            return;
+          }
+          const img = document.createElement("img");
+          img.alt = alt;
+          img.src = url;
+          box.appendChild(img);
+        }
+
+        let inspectURL = "";
+        async function inspectFile(file) {
+          showError("#inspect-error", "");
+          if (inspectURL) URL.revokeObjectURL(inspectURL);
+          inspectURL = URL.createObjectURL(file);
+          setPreview("#inspect-preview", inspectURL, file.name);
+          const body = new FormData();
+          body.append("file", file, file.name);
+          const res = await fetch("/v1/images/inspect", { method: "POST", body: body });
+          if (!res.ok) {
+            showError("#inspect-error", await errorText(res));
+            document.querySelector("#inspect-meta").hidden = true;
+            return;
+          }
+          const data = await res.json();
+          document.querySelector("#inspect-meta").hidden = false;
+          document.querySelector("#meta-format").textContent = data.format;
+          document.querySelector("#meta-size").textContent = data.width + " × " + data.height;
+          document.querySelector("#meta-aspect").textContent = String(data.aspectRatio);
+          document.querySelector("#meta-bytes").textContent = String(data.bytes);
+          document.querySelector("#meta-sha").textContent = data.sha256;
+          const palette = document.querySelector("#meta-palette");
+          palette.replaceChildren();
+          (data.palette || []).forEach(function (hex) {
+            const wrap = document.createElement("span");
+            wrap.className = "swatch";
+            const chip = document.createElement("i");
+            chip.style.background = hex;
+            wrap.appendChild(chip);
+            wrap.appendChild(document.createTextNode(hex));
+            palette.appendChild(wrap);
+          });
+        }
+
+        document.querySelector("#inspect-file").addEventListener("change", function (event) {
+          const file = event.target.files && event.target.files[0];
+          if (file) inspectFile(file).catch(function (err) { showError("#inspect-error", String(err)); });
+        });
+        document.querySelector("#inspect-sample").addEventListener("click", function () {
+          fetch("/sample.png").then(function (res) { return res.blob(); }).then(function (blob) {
+            return inspectFile(new File([blob], "sample.png", { type: "image/png" }));
+          }).catch(function (err) { showError("#inspect-error", String(err)); });
+        });
+
+        let convertFile = null;
+        let convertURL = "";
+        document.querySelector("#convert-file").addEventListener("change", function (event) {
+          convertFile = event.target.files && event.target.files[0];
+        });
+        document.querySelector("#convert-sample").addEventListener("click", function () {
+          fetch("/sample.png").then(function (res) { return res.blob(); }).then(function (blob) {
+            convertFile = new File([blob], "sample.png", { type: "image/png" });
+          }).catch(function (err) { showError("#convert-error", String(err)); });
+        });
+        document.querySelector("#convert-go").addEventListener("click", async function () {
+          showError("#convert-error", "");
+          if (!convertFile) {
+            showError("#convert-error", "Choose an image or use the sample first.");
+            return;
+          }
+          const body = new FormData();
+          body.append("file", convertFile, convertFile.name);
+          body.append("format", document.querySelector("#format").value);
+          body.append("fit", document.querySelector("#fit").value);
+          body.append("quality", quality.value);
+          const width = document.querySelector("#width").value.trim();
+          const height = document.querySelector("#height").value.trim();
+          if (width) body.append("width", width);
+          if (height) body.append("height", height);
+          const button = document.querySelector("#convert-go");
+          button.disabled = true;
+          try {
+            const res = await fetch("/v1/images/convert", { method: "POST", body: body });
+            if (!res.ok) {
+              showError("#convert-error", await errorText(res));
+              return;
+            }
+            const blob = await res.blob();
+            if (convertURL) URL.revokeObjectURL(convertURL);
+            convertURL = URL.createObjectURL(blob);
+            setPreview("#convert-preview", convertURL, "Converted image");
+            const stats = document.querySelector("#convert-stats");
+            stats.hidden = false;
+            stats.textContent = [
+              res.headers.get("X-Image-Width") + " × " + res.headers.get("X-Image-Height"),
+              res.headers.get("X-Original-Bytes") + " bytes in",
+              res.headers.get("X-Output-Bytes") + " bytes out",
+              res.headers.get("X-Processing-Ms") + " ms"
+            ].join(" · ");
+            const link = document.querySelector("#convert-download");
+            link.hidden = false;
+            link.onclick = function () {
+              const a = document.createElement("a");
+              a.href = convertURL;
+              a.download = "pixelbox." + document.querySelector("#format").value;
+              a.click();
+            };
+          } catch (err) {
+            showError("#convert-error", String(err));
+          } finally {
+            button.disabled = false;
+          }
+        });
+
+        let qrURL = "";
+        let qrTimer = 0;
+        let qrAbort = null;
+        async function renderQR() {
+          const text = document.querySelector("#qr-text").value;
+          showError("#qr-error", "");
+          if (!text.trim()) {
+            if (qrURL) URL.revokeObjectURL(qrURL);
+            qrURL = "";
+            setPreview("#qr-preview", "", "Enter text to preview a QR code.");
+            document.querySelector("#qr-download").hidden = true;
+            return;
+          }
+          if (qrAbort) qrAbort.abort();
+          qrAbort = new AbortController();
+          const format = document.querySelector("#qr-format").value;
+          const payload = {
+            text: text,
+            format: format,
+            size: Number(size.value),
+            fg: document.querySelector("#qr-fg").value,
+            bg: document.querySelector("#qr-bg").value
+          };
+          try {
+            const res = await fetch("/v1/qr", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify(payload),
+              signal: qrAbort.signal
+            });
+            if (!res.ok) {
+              showError("#qr-error", await errorText(res));
+              return;
+            }
+            const blob = await res.blob();
+            if (qrURL) URL.revokeObjectURL(qrURL);
+            qrURL = URL.createObjectURL(blob);
+            setPreview("#qr-preview", qrURL, "QR code");
+            const link = document.querySelector("#qr-download");
+            link.hidden = false;
+            link.onclick = function () {
+              const a = document.createElement("a");
+              a.href = qrURL;
+              a.download = "qr." + format;
+              a.click();
+            };
+          } catch (err) {
+            if (err.name === "AbortError") return;
+            showError("#qr-error", String(err));
+          }
+        }
+        function scheduleQR() {
+          clearTimeout(qrTimer);
+          qrTimer = setTimeout(renderQR, 200);
+        }
+        ["#qr-text", "#qr-format", "#qr-size", "#qr-fg", "#qr-bg"].forEach(function (sel) {
+          document.querySelector(sel).addEventListener("input", scheduleQR);
+          document.querySelector(sel).addEventListener("change", scheduleQR);
+        });
+        renderQR();
+      })();
+    </script>
+  </body>
+</html>

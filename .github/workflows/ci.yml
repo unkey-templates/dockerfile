@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24.x"
+          cache: true
+
+      - name: Install libwebp tools
+        run: sudo apt-get update && sudo apt-get install -y webp
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go test
+        run: go test -race -v ./...
+
+      - name: Build the image
+        run: docker build -t pixelbox:ci .
+
+      - name: Smoke test the container
+        run: |
+          set -euo pipefail
+          docker rm -f pixelbox-ci >/dev/null 2>&1 || true
+          docker run -d --name pixelbox-ci -p 8080:8080 pixelbox:ci
+          cleanup() {
+            docker logs pixelbox-ci || true
+            docker rm -f pixelbox-ci >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          chmod +x ./scripts/docker-smoke.sh
+          ./scripts/docker-smoke.sh http://127.0.0.1:8080
