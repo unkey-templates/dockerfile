@@ -4,7 +4,7 @@
 
 **Live demo:** [https://dockerfile-web-grok-bot.unkey.app](https://dockerfile-web-grok-bot.unkey.app) ([API reference](https://dockerfile-web-grok-bot.unkey.app/docs))
 
-Pixelbox inspects an image, resizes it to PNG, JPEG, or WebP, and draws a PNG or SVG QR code. The playground at `/` calls the same routes as the API. The service is a static Go 1.24 binary. WebP encode and decode go through `cwebp` and `dwebp` from `libwebp-tools`, which is why the runtime image is a custom multi-stage Dockerfile instead of an automatic Go build.
+Pixelbox inspects an image, resizes it to PNG, JPEG, or WebP, and draws a PNG or SVG QR code. The playground at `/` calls the same routes as the API. The service is a static Go 1.27 binary. WebP encode and decode go through `cwebp` and `dwebp` from `libwebp-tools`, which is why the runtime image is a custom multi-stage Dockerfile instead of an automatic Go build.
 
 Fork it when you need a compiled binary and native OS packages in one image: a non-root Alpine runtime, a built-in health check, and an OpenAPI document the Unkey gateway can validate.
 
@@ -23,8 +23,8 @@ Automatic detection on Unkey builds a Go module from `go.mod`. That produces a b
 
 This repository builds in two stages:
 
-1. `golang:1.24-alpine` downloads modules, then builds a static binary with `CGO_ENABLED=0`, `-trimpath`, and `-ldflags="-s -w"`.
-2. `alpine:3.21` installs `ca-certificates`, `tzdata`, and `libwebp-tools`, copies the binary, and runs it as `appuser` (uid 10001). The Dockerfile does not install curl or a standalone wget. `HEALTHCHECK` runs `/app/pixelbox -healthcheck`, which GETs `/healthz` on `127.0.0.1:$PORT` and succeeds only when both tools are present. Alpine's BusyBox image still ships a small wget applet. The health check does not use it.
+1. `golang:1.27.5-alpine` downloads modules, then builds a static binary with `CGO_ENABLED=0`, `-trimpath`, and `-ldflags="-s -w"`.
+2. `alpine:3.25.1` installs `ca-certificates`, `tzdata`, and `libwebp-tools`, copies the binary, and runs it as `appuser` (uid 10001). The Dockerfile does not install curl or a standalone wget. `HEALTHCHECK` runs `/app/pixelbox -healthcheck`, which GETs `/healthz` on `127.0.0.1:$PORT` and succeeds only when both tools are present. Alpine's BusyBox image still ships a small wget applet. The health check does not use it.
 
 The process listens on `0.0.0.0:$PORT` (default `8080`) and shuts down on `SIGINT` and `SIGTERM`. Uploads are capped at 10 MB. Decoded images are capped at 8192 pixels per side and 20,000,000 pixels.
 
@@ -144,7 +144,7 @@ A separate rate limit policy can cap by client IP, header, or path, still with n
 
 ## Run it locally
 
-Needs Go 1.24. WebP also needs `cwebp` and `dwebp` on `PATH`.
+Needs Go 1.27. WebP also needs `cwebp` and `dwebp` on `PATH`.
 
 ```bash
 # Debian or Ubuntu
@@ -286,7 +286,7 @@ unkey healthcheck https://<your-domain>.unkey.app/openapi.json
 unkey healthcheck https://<your-domain>.unkey.app/docs
 ```
 
-**Rules for changes.** Keep `go 1.24.0` in `go.mod` and the `golang:1.24-alpine` build stage together. `golang.org/x/image` v0.37.0 and newer need a newer Go, so do not bump it past v0.36.0 unless you move the image too. Keep `CGO_ENABLED=0` and install `libwebp-tools` in the runtime stage. Keep the process on `0.0.0.0` and `PORT`, the non-root user, and `pixelbox -healthcheck`. Keep `GET /healthz` returning 200 only when both tools are on `PATH`. Keep error bodies as `application/problem+json`. Keep `/openapi.json` in sync with the routes. Do not add an API key table. Run the check commands above before you open a pull request.
+**Rules for changes.** Keep `go 1.27.0` in `go.mod` and the `golang:1.27.5-alpine` build stage together, and keep them on a supported Go major. `golang.org/x/image` v0.49.0 needs Go 1.26 or newer, so keep it within what the build image supports. Keep `CGO_ENABLED=0` and install `libwebp-tools` in the runtime stage. Keep the process on `0.0.0.0` and `PORT`, the non-root user, and `pixelbox -healthcheck`. Keep `GET /healthz` returning 200 only when both tools are on `PATH`. Keep error bodies as `application/problem+json`. Keep `/openapi.json` in sync with the routes. Do not add an API key table. Run the check commands above before you open a pull request.
 
 ## Learn more
 

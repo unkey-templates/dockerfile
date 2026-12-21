@@ -22,7 +22,7 @@ docker rm -f pixelbox
 
 **Do not add an API key table, a custom API key check, or a rate limiter.** Unkey Gateway verifies `Authorization: Bearer` on `/v1/` and can rate limit there with zero app code. Public routes stay `/`, `/healthz`, `/openapi.json`, `/docs`, `/sample.png`, and `/favicon.svg`.
 
-**Keep Go 1.24.** `go.mod` says `go 1.24.0` and the Dockerfile builds with `golang:1.24-alpine`. Do not bump `golang.org/x/image` past v0.36.0 unless you change that image too. Newer releases need a newer Go.
+**Keep Go 1.27.** `go.mod` says `go 1.27.0` and the Dockerfile builds with `golang:1.27.5-alpine`. Keep them on the same Go release, and keep that release on a supported Go major. `golang.org/x/image` v0.49.0 needs Go 1.26 or newer, so do not bump it past what the build image supports.
 
 **Deploy.** Needs Unkey CLI 2.1.1 and a CLI session from `unkey login`. The login is OAuth in the browser, so a human has to approve it: run `unkey login --no-browser`, hand them the printed URL, and wait for `Signed in.`. Then confirm the workspace before you deploy:
 

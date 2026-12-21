@@ -4,10 +4,6 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    ignore:
-      # v0.37.0 and newer need a Go newer than the 1.24 image in the Dockerfile.
-      - dependency-name: golang.org/x/image
-        versions: [">= 0.37.0"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
