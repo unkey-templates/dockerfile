@@ -30,7 +30,9 @@ func TestMain(m *testing.M) {
 }
 
 func TestPagesAndHealth(t *testing.T) {
-	h := Handler(Config{Region: "us-east-1", DeploymentID: "dep_123"})
+	t.Setenv("UNKEY_REGION", "region-canary")
+	t.Setenv("UNKEY_DEPLOYMENT_ID", "deployment-canary")
+	h := Handler(Config{})
 	for _, path := range []string{"/", "/healthz", "/openapi.json", "/docs", "/sample.png", "/favicon.svg"} {
 		rec := do(h, httptest.NewRequest(http.MethodGet, path, nil))
 		if path == "/healthz" {
@@ -46,15 +48,16 @@ func TestPagesAndHealth(t *testing.T) {
 	if !strings.Contains(body, "Pixelbox") || !strings.Contains(body, "/docs") || !strings.Contains(body, "/openapi.json") {
 		t.Fatal("playground missing expected copy")
 	}
-	if strings.Contains(body, "__REGION__") || !strings.Contains(body, "us-east-1") || !strings.Contains(body, "dep_123") {
-		t.Fatal("region was not rendered")
+	for _, path := range []string{"/", "/healthz", "/openapi.json", "/docs"} {
+		public := strings.ToLower(do(h, httptest.NewRequest(http.MethodGet, path, nil)).Body.String())
+		for _, internal := range []string{"libwebp", "cwebp", "dwebp", "region-canary", "deployment-canary", "__region__", "static binary"} {
+			if strings.Contains(public, internal) {
+				t.Fatalf("%s exposes %q", path, internal)
+			}
+		}
 	}
 	if strings.Contains(body, "\u2014") || strings.Contains(body, "\u2013") {
 		t.Fatal("playground contains a dash character that is not a hyphen")
-	}
-	escaped := do(Handler(Config{Region: `<script>`}), httptest.NewRequest(http.MethodGet, "/", nil))
-	if !strings.Contains(escaped.Body.String(), "&lt;script&gt;") || strings.Contains(escaped.Body.String(), "Region <script>") {
-		t.Fatal("region was not escaped")
 	}
 
 	docs := do(h, httptest.NewRequest(http.MethodGet, "/docs", nil))
@@ -90,10 +93,6 @@ func TestPagesAndHealth(t *testing.T) {
 	var healthBody struct {
 		Status  string `json:"status"`
 		Service string `json:"service"`
-		Tools   struct {
-			Cwebp bool `json:"cwebp"`
-			Dwebp bool `json:"dwebp"`
-		} `json:"tools"`
 	}
 	if err := json.Unmarshal(health.Body.Bytes(), &healthBody); err != nil {
 		t.Fatal(err)
@@ -103,9 +102,6 @@ func TestPagesAndHealth(t *testing.T) {
 	}
 	wantC, _ := exec.LookPath("cwebp")
 	wantD, _ := exec.LookPath("dwebp")
-	if healthBody.Tools.Cwebp != (wantC != "") || healthBody.Tools.Dwebp != (wantD != "") {
-		t.Fatalf("%+v", healthBody)
-	}
 	if wantC != "" && wantD != "" {
 		if health.Code != http.StatusOK || healthBody.Status != "ok" {
 			t.Fatalf("status %d %+v", health.Code, healthBody)
@@ -406,7 +402,7 @@ func TestProbe(t *testing.T) {
 
 	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"status":"degraded","service":"pixelbox","tools":{"cwebp":false,"dwebp":true}}`))
+		_, _ = w.Write([]byte(`{"status":"degraded","service":"pixelbox"}`))
 	}))
 	defer bad.Close()
 	if err := Probe(context.Background(), bad.URL); err == nil {

@@ -32,7 +32,7 @@ var (
 
 func (a *app) home(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write(a.playground)
+	_, _ = w.Write(web.IndexHTML)
 }
 
 func (a *app) health(w http.ResponseWriter, r *http.Request) {
@@ -40,18 +40,12 @@ func (a *app) health(w http.ResponseWriter, r *http.Request) {
 	status := "ok"
 	code := http.StatusOK
 	if !cwebp || !dwebp {
+		// The names stay in the logs. The public body only says ok or degraded.
+		slog.Warn("webp tools missing", "cwebp", cwebp, "dwebp", dwebp)
 		status = "degraded"
 		code = http.StatusServiceUnavailable
 	}
-	body := map[string]any{
-		"status":  status,
-		"service": "pixelbox",
-		"tools": map[string]bool{
-			"cwebp": cwebp,
-			"dwebp": dwebp,
-		},
-	}
-	writeJSON(w, code, body)
+	writeJSON(w, code, map[string]string{"status": status, "service": "pixelbox"})
 }
 
 func (a *app) openAPI(w http.ResponseWriter, r *http.Request) {
@@ -306,7 +300,8 @@ func writeReadError(w http.ResponseWriter, r *http.Request, err error, inspect b
 func writeMediaError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, media.ErrToolMissing):
-		problem.Write(w, r, http.StatusServiceUnavailable, "Service Unavailable", "WebP support needs cwebp and dwebp on PATH.", "tool-missing")
+		slog.Error("media", "err", err, "request_id", problem.RequestID(r.Context()))
+		problem.Write(w, r, http.StatusServiceUnavailable, "Service Unavailable", "WebP images cannot be processed right now.", "tool-missing")
 	case errors.Is(err, media.ErrDimensions):
 		problem.Write(w, r, http.StatusBadRequest, "Bad Request", "Image dimensions must be at most 8192 pixels per side and 20000000 pixels total.", "invalid-image")
 	case errors.Is(err, media.ErrOption):

@@ -25,8 +25,6 @@ import json, sys
 body = json.load(open(sys.argv[1]))
 assert body["status"] == "ok", body
 assert body["service"] == "pixelbox", body
-assert body["tools"]["cwebp"] is True, body
-assert body["tools"]["dwebp"] is True, body
 print("healthz", body)
 PY
 
@@ -57,7 +55,7 @@ python3 - "${tmp}/inspect.json" <<'PY'
 import json, sys
 body = json.load(open(sys.argv[1]))
 assert body["format"] == "png", body
-assert body["width"] == 320 and body["height"] == 200, body
+assert body["width"] == 1200 and body["height"] == 750, body
 assert len(body["sha256"]) == 64, body
 assert body["palette"], body
 print("inspect", body["width"], body["height"], body["palette"])

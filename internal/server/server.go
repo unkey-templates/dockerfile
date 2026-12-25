@@ -1,10 +1,10 @@
-// Package server is the Pixelbox HTTP API and playground.
+// Package server is the Pixelbox HTTP API and web app.
 package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
-	"html"
 	"io"
 	"mime"
 	"net"
@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/unkey-templates/dockerfile/internal/problem"
-	"github.com/unkey-templates/dockerfile/web"
 )
 
 const (
@@ -29,9 +28,7 @@ const (
 
 // Config is process configuration that does not change per request.
 type Config struct {
-	Region       string
-	DeploymentID string
-	MaxUpload    int64
+	MaxUpload int64
 }
 
 type route struct {
@@ -41,9 +38,8 @@ type route struct {
 }
 
 type app struct {
-	cfg        Config
-	playground []byte
-	routes     []route
+	cfg    Config
+	routes []route
 }
 
 // Handler returns the public HTTP handler.
@@ -51,10 +47,7 @@ func Handler(cfg Config) http.Handler {
 	if cfg.MaxUpload <= 0 {
 		cfg.MaxUpload = MaxUploadBytes
 	}
-	if cfg.Region == "" {
-		cfg.Region = "local"
-	}
-	a := &app{cfg: cfg, playground: renderPlayground(cfg)}
+	a := &app{cfg: cfg}
 	a.routes = []route{
 		{http.MethodGet, "/", a.home},
 		{http.MethodGet, "/healthz", a.health},
@@ -67,17 +60,6 @@ func Handler(cfg Config) http.Handler {
 		{http.MethodPost, "/v1/qr", a.qr},
 	}
 	return chain(a)
-}
-
-func renderPlayground(cfg Config) []byte {
-	dep := ""
-	if cfg.DeploymentID != "" {
-		dep = " · " + cfg.DeploymentID
-	}
-	page := web.IndexHTML
-	page = strings.ReplaceAll(page, "__REGION__", html.EscapeString(cfg.Region))
-	page = strings.ReplaceAll(page, "__DEPLOYMENT__", html.EscapeString(dep))
-	return []byte(page)
 }
 
 func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -136,8 +118,8 @@ func Serve(ctx context.Context, ln net.Listener, handler http.Handler) error {
 	}
 }
 
-// Probe calls a /healthz URL and returns an error unless the process and
-// both libwebp tools are healthy.
+// Probe calls a /healthz URL and returns an error unless it reports ok.
+// /healthz is only ok when cwebp and dwebp are both on PATH.
 func Probe(ctx context.Context, rawURL string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
@@ -155,14 +137,11 @@ func Probe(ctx context.Context, rawURL string) error {
 	if resp.StatusCode != http.StatusOK {
 		return errors.New("healthz returned " + strconv.Itoa(resp.StatusCode) + ": " + string(body))
 	}
-	if !strings.Contains(string(body), `"status":"ok"`) && !strings.Contains(string(body), `"status": "ok"`) {
+	var health struct {
+		Status string `json:"status"`
+	}
+	if err := json.Unmarshal(body, &health); err != nil || health.Status != "ok" {
 		return errors.New("healthz status is not ok: " + string(body))
-	}
-	if !strings.Contains(string(body), `"cwebp":true`) && !strings.Contains(string(body), `"cwebp": true`) {
-		return errors.New("cwebp is not available: " + string(body))
-	}
-	if !strings.Contains(string(body), `"dwebp":true`) && !strings.Contains(string(body), `"dwebp": true`) {
-		return errors.New("dwebp is not available: " + string(body))
 	}
 	return nil
 }

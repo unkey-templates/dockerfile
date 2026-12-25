@@ -3,10 +3,10 @@ package web
 
 import _ "embed"
 
-// IndexHTML is the playground. The server replaces __REGION__ and __DEPLOYMENT__.
+// IndexHTML is the web app served at /.
 //
 //go:embed index.html
-var IndexHTML string
+var IndexHTML []byte
 
 // DocsHTML is the Scalar API reference shell.
 //

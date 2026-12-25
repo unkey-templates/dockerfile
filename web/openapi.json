@@ -4,7 +4,7 @@
     "title": "Pixelbox",
     "version": "1.0.0",
     "summary": "Inspect images, convert them, and draw QR codes.",
-    "description": "Pixelbox is a Go service for image inspection, resize and format conversion, and QR codes. WebP encode and decode use the libwebp tools cwebp and dwebp. PNG, JPEG, and GIF use the Go standard library. Uploads are limited to 10 MB. Images may be at most 8192 pixels on a side and 20000000 pixels total.",
+    "description": "Convert and resize PNG, JPEG, WebP, and GIF images, read their dimensions and color palette, and create QR codes. Uploads are limited to 10 MB. Images may be at most 8192 pixels on a side and 20000000 pixels total.",
     "license": {
       "name": "MIT",
       "url": "https://github.com/unkey-templates/dockerfile/blob/main/LICENSE"
@@ -16,7 +16,7 @@
     }
   ],
   "tags": [
-    {"name": "Meta", "description": "Playground, health, and the specification."},
+    {"name": "Meta", "description": "Web app, health, and the specification."},
     {"name": "Images", "description": "Inspect and convert uploaded images."},
     {"name": "QR", "description": "Draw a QR code."}
   ],
@@ -25,10 +25,10 @@
       "get": {
         "operationId": "getPlayground",
         "tags": ["Meta"],
-        "summary": "Web playground",
+        "summary": "Web app",
         "responses": {
           "200": {
-            "description": "HTML playground.",
+            "description": "The Pixelbox web app.",
             "content": {
               "text/html": {
                 "schema": {"type": "string"}
@@ -43,10 +43,10 @@
         "operationId": "getHealth",
         "tags": ["Meta"],
         "summary": "Health check",
-        "description": "Returns 200 when cwebp and dwebp are both on PATH. Returns 503 when either tool is missing. The process is up in both cases.",
+        "description": "Returns 200 when every image format is available, and 503 when WebP processing is unavailable.",
         "responses": {
           "200": {
-            "description": "Service and WebP tools are available.",
+            "description": "The service is ready.",
             "content": {
               "application/json": {
                 "schema": {"$ref": "#/components/schemas/Health"}
@@ -54,7 +54,7 @@
             }
           },
           "503": {
-            "description": "WebP tools are missing.",
+            "description": "WebP processing is unavailable.",
             "content": {
               "application/json": {
                 "schema": {"$ref": "#/components/schemas/Health"}
@@ -105,7 +105,7 @@
         "summary": "Built-in sample image",
         "responses": {
           "200": {
-            "description": "A small PNG with five color bands.",
+            "description": "A sample PNG landscape, 1200 by 750 pixels.",
             "content": {
               "image/png": {
                 "schema": {
@@ -123,7 +123,7 @@
         "operationId": "inspectImage",
         "tags": ["Images"],
         "summary": "Inspect an image",
-        "description": "Accepts multipart form data with a file field, or a raw image body. Decodes PNG, JPEG, and GIF in process. Decodes WebP with dwebp. Returns geometry, a SHA-256 of the original bytes, and up to five dominant colors.",
+        "description": "Accepts multipart form data with a file field, or a raw image body. Reads PNG, JPEG, WebP, and the first frame of a GIF. Returns format, dimensions, a SHA-256 of the original bytes, and up to five dominant colors.",
         "requestBody": {
           "required": true,
           "content": {
@@ -165,7 +165,7 @@
         "operationId": "convertImage",
         "tags": ["Images"],
         "summary": "Resize and convert an image",
-        "description": "Resizes with Catmull-Rom filtering. inside fits within the box and does not upscale. contain fits inside the box and pads to the exact size, upscaling when needed. cover fills the box and crops the center, upscaling when needed. WebP output is encoded with cwebp. JPEG is flattened onto white.",
+        "description": "Resizes with Catmull-Rom filtering. inside fits within the box and does not upscale. contain fits inside the box and pads to the exact size, upscaling when needed. cover fills the box and crops the center, upscaling when needed. JPEG is flattened onto white.",
         "requestBody": {
           "required": true,
           "content": {
@@ -350,18 +350,10 @@
       },
       "Health": {
         "type": "object",
-        "required": ["status", "service", "tools"],
+        "required": ["status", "service"],
         "properties": {
           "status": {"type": "string", "enum": ["ok", "degraded"]},
-          "service": {"type": "string", "const": "pixelbox"},
-          "tools": {
-            "type": "object",
-            "required": ["cwebp", "dwebp"],
-            "properties": {
-              "cwebp": {"type": "boolean"},
-              "dwebp": {"type": "boolean"}
-            }
-          }
+          "service": {"type": "string", "const": "pixelbox"}
         }
       },
       "Problem": {
@@ -412,7 +404,7 @@
         }
       },
       "Unavailable": {
-        "description": "cwebp or dwebp is not installed.",
+        "description": "WebP processing is unavailable.",
         "content": {
           "application/problem+json": {
             "schema": {"$ref": "#/components/schemas/Problem"}

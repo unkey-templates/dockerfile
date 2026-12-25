@@ -1,14 +1,14 @@
 # Pixelbox
 
-![Pixelbox playground showing inspect, convert, and a QR code](docs/screenshot.png)
+![Pixelbox comparing an original PNG with a smaller WebP version](docs/screenshot.png)
 
-**Live demo:** [https://dockerfile-web-grok-bot.unkey.app](https://dockerfile-web-grok-bot.unkey.app) ([API reference](https://dockerfile-web-grok-bot.unkey.app/docs))
+**Live demo:** [https://dockerfile.unkeytemplates.com](https://dockerfile.unkeytemplates.com) ([API reference](https://dockerfile.unkeytemplates.com/docs))
 
-Pixelbox inspects an image, resizes it to PNG, JPEG, or WebP, and draws a PNG or SVG QR code. The playground at `/` calls the same routes as the API. The service is a static Go 1.27 binary. WebP encode and decode go through `cwebp` and `dwebp` from `libwebp-tools`, which is why the runtime image is a custom multi-stage Dockerfile instead of an automatic Go build.
+Pixelbox inspects an image, resizes it to PNG, JPEG, or WebP, and draws a PNG or SVG QR code. The web app at `/` calls the same routes as the API. The service is a static Go 1.27 binary. WebP encode and decode go through `cwebp` and `dwebp` from `libwebp-tools`, which is why the runtime image is a custom multi-stage Dockerfile instead of an automatic Go build.
 
 Fork it when you need a compiled binary and native OS packages in one image: a non-root Alpine runtime, a built-in health check, and an OpenAPI document the Unkey gateway can validate.
 
-- `GET /` is the playground (light and dark)
+- `GET /` is the web app: compare before and after, convert, and download (light and dark)
 - `GET /healthz` returns 200 only when `cwebp` and `dwebp` are both on `PATH`
 - OpenAPI 3.1 at `/openapi.json`, Scalar reference at `/docs`
 - `POST /v1/images/inspect` reports format, dimensions, SHA-256, and a 5-color palette
@@ -34,11 +34,11 @@ A Dockerfile in the repository is not selected for you. Set the Dockerfile path 
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| GET | `/` | Playground. |
-| GET | `/healthz` | `{"status":"ok","service":"pixelbox","tools":{"cwebp":true,"dwebp":true}}` when both tools are installed. `503` and `"status":"degraded"` when one is missing. |
+| GET | `/` | Web app. |
+| GET | `/healthz` | `{"status":"ok","service":"pixelbox"}` when `cwebp` and `dwebp` are both installed. `503` and `"status":"degraded"` when one is missing. The logs name the missing tool. |
 | GET | `/openapi.json` | OpenAPI 3.1 document. |
 | GET | `/docs` | Scalar reference for that document. |
-| GET | `/sample.png` | Built-in PNG used by the playground. |
+| GET | `/sample.png` | Built-in PNG the web app opens with. |
 | POST | `/v1/images/inspect` | Multipart field `file`, or a raw `image/png`, `image/jpeg`, `image/webp`, or `image/gif` body. |
 | POST | `/v1/images/convert` | Multipart `file` plus optional `format` (`png`, `jpeg`, `webp`), `width`, `height`, `fit` (`contain`, `cover`, `inside`), and `quality` (1-100). |
 | POST | `/v1/qr` | JSON `{"text","format","size","fg","bg"}`. |
@@ -189,7 +189,7 @@ docker run -d --name pixelbox -p 8080:8080 pixelbox:ci
 docker rm -f pixelbox
 ```
 
-`./scripts/docker-smoke.sh` waits for `/healthz` to report both tools, posts a QR code and checks for a PNG, inspects `web/sample.png`, and converts that sample to WebP.
+`./scripts/docker-smoke.sh` waits for `/healthz` to report `ok`, posts a QR code and checks for a PNG, inspects `web/sample.png`, and converts that sample to WebP.
 
 ## Environment variables
 
@@ -197,8 +197,6 @@ docker rm -f pixelbox
 | --- | --- | --- |
 | `PORT` | Port the HTTP server binds on `0.0.0.0`. Unkey sets this and it overrides the image `ENV`. | `8080` |
 | `LOG_LEVEL` | `debug`, `info`, `warn`, or `error`. | `info` |
-| `UNKEY_REGION` | Region shown in the playground footer. Set by Unkey. | `local` |
-| `UNKEY_DEPLOYMENT_ID` | Deployment id shown in the footer when set. Set by Unkey. | unset |
 
 Add variables per environment in the dashboard under **App settings** > **Environments**, or with `unkey environments variables`.
 
@@ -211,7 +209,7 @@ Add variables per environment in the dashboard under **App settings** > **Enviro
 ├── internal/qrgen/            # PNG and SVG QR codes
 ├── internal/server/           # routes, RFC 9457 errors, OpenAPI handler
 ├── internal/problem/          # application/problem+json
-├── web/                       # playground, Scalar shell, sample PNG, openapi.json
+├── web/                       # web app, Scalar shell, sample PNG, openapi.json
 ├── Dockerfile                 # multi-stage static binary + libwebp-tools
 ├── scripts/docker-smoke.sh
 └── .github/workflows/ci.yml

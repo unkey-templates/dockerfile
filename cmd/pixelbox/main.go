@@ -43,10 +43,7 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	handler := server.Handler(server.Config{
-		Region:       envOr("UNKEY_REGION", "local"),
-		DeploymentID: os.Getenv("UNKEY_DEPLOYMENT_ID"),
-	})
+	handler := server.Handler(server.Config{})
 	err = server.Serve(ctx, ln, handler)
 	if err != nil && !errors.Is(err, context.Canceled) {
 		return err
@@ -93,11 +90,4 @@ func configureLog() {
 		level = slog.LevelError
 	}
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: level})))
-}
-
-func envOr(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return fallback
 }
